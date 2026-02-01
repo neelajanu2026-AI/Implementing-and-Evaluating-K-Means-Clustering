@@ -1,0 +1,97 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.metrics import silhouette_score
+from sklearn.decomposition import PCA
+
+
+# Step 1: Generate Synthetic Dataset
+
+# We create 3 clusters in 4D space using multivariate normal distributions.
+np.random.seed(42)
+
+m1 = [0, 0, 0, 0]
+m2 = [5, 5, 5, 5]
+m3 = [10, 0, 10, 0]
+cov = np.identity(4)  # spherical clusters
+
+cl1 = np.random.multivariate_normal(m1, cov, 200)
+cl2 = np.random.multivariate_normal(m2, cov, 200)
+cl3 = np.random.multivariate_normal(m3, cov, 200)
+
+X = np.vstack((cl1, cl2, cl3))
+
+# Step 2: K-Means Implementation (from scratch)
+
+class KMeansScratch:
+    def __init__(self, k=3, max_iters=100):
+        self.k = k
+        self.max_iters = max_iters
+
+    def initialize_centroids(self, X):
+        # Randomly select k points as initial centroids
+        indices = np.random.choice(X.shape[0], self.k, replace=False)
+        return X[indices]
+
+    def assign_clusters(self, X, centroids):
+        # Assign each point to the nearest centroid
+        distances = np.linalg.norm(X[:, np.newaxis] - centroids, axis=2)
+        return np.argmin(distances, axis=1)
+
+    def update_centroids(self, X, labels):
+        # Update centroids as mean of assigned points
+        return np.array([X[labels == i].mean(axis=0) for i in range(self.k)])
+
+    def fit(self, X):
+        self.centroids = self.initialize_centroids(X)
+        for _ in range(self.max_iters):
+            labels = self.assign_clusters(X, self.centroids)
+            new_centroids = self.update_centroids(X, labels)
+            if np.allclose(self.centroids, new_centroids):  # convergence check
+                break
+            self.centroids = new_centroids
+        self.labels = labels
+        return labels
+
+
+# Step 3: Elbow Method
+
+def calculate_wcss(X, labels, centroids):
+    return sum(np.sum((X[labels == i] - centroids[i])**2) for i in range(len(centroids)))
+
+wcss = []
+for k in range(1, 7):
+    kmeans = KMeansScratch(k=k)
+    labels = kmeans.fit(X)
+    wcss.append(calculate_wcss(X, labels, kmeans.centroids))
+
+plt.plot(range(1, 7), wcss, marker='o')
+plt.title("Elbow Method")
+plt.xlabel("Number of clusters (k)")
+plt.ylabel("WCSS")
+plt.show()
+
+
+# Step 4: Apply Optimal K
+
+optimal_k = 3  # chosen based on elbow bend
+kmeans = KMeansScratch(k=optimal_k)
+labels = kmeans.fit(X)
+
+
+# Step 5: Evaluate with Silhouette Score
+
+sil_score = silhouette_score(X, labels)
+print("Silhouette Score:", sil_score)
+
+
+# Step 6: 2D Visualization using PCA
+
+pca = PCA(n_components=2)
+X_2d = pca.fit_transform(X)
+
+plt.scatter(X_2d[:, 0], X_2d[:, 1], c=labels, cmap='viridis', s=30)
+plt.scatter(pca.transform(kmeans.centroids)[:, 0], pca.transform(kmeans.centroids)[:, 1],
+            c='red', marker='X', s=200, label='Centroids')
+plt.title("K-Means Clustering (2D PCA Projection)")
+plt.legend()
+plt.show()
